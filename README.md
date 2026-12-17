@@ -8,7 +8,7 @@
 
 Cast from your phone, watch live TV, or mirror your iPhone screen. NX-Cast brings DLNA, IPTV and experimental AirPlay together in one hardware-accelerated player.
 
-[Download v0.3.2](https://github.com/Ode1l/NX-Cast/releases/tag/v0.3.2) | [Latest Stable Release](https://github.com/Ode1l/NX-Cast/releases/latest) | [简体中文](README_CN.md)
+[Download v0.3.3](https://github.com/Ode1l/NX-Cast/releases/tag/v0.3.3) | [Latest Stable Release](https://github.com/Ode1l/NX-Cast/releases/latest) | [简体中文](README_CN.md)
 
 ## Watch Demos
 
@@ -29,9 +29,11 @@ Cast from your phone, watch live TV, or mirror your iPhone screen. NX-Cast bring
 - SD-card source management, favorites, history and cache.
 - Clean Home screen with casting status and the latest error, rather than a debug console.
 
-### New In 0.3.2
+### New In 0.3.3
 
-iPhone screen mirroring now has working audio, including when audio starts after video. This release fixes mirroring crashes and audio/video clock handling, improves stream transitions, and includes the corrected Switch FFmpeg 7.1-4 dependency. Mirroring hides the seek timeline; channel-menu controls only appear for IPTV.
+- Add RTSP or RTMP streams in Live TV > Sources. For Android screen sharing, start an RTSP server app on the phone and enter its URL on Switch. This is not native Miracast.
+- Choose a region such as **Region: US** in Categories when playlist metadata is available.
+- Editing favorites no longer erases favorites from temporarily unavailable sources. [Live TV setup](docs/iptv.md)
 
 DLNA and IPTV are supported release features. **AirPlay remains experimental**, despite successful real iPhone/Switch testing: app behavior and media formats vary, and this is not a complete or Apple-certified AirPlay 2 implementation.
 
@@ -176,7 +178,7 @@ Windows uses a thin PowerShell/MSYS2 adapter; native Windows validation remains 
 
 The content-hashed GHCR toolchain image is reused until its dependency inputs change. Ordinary application builds download a prebuilt FFmpeg package; they do not compile FFmpeg from scratch.
 
-Version metadata must be updated before tagging a new release. The published `v0.3.2` tag already exists; do not recreate or move it. See [docs/ci-toolchain.md](docs/ci-toolchain.md) for build/release infrastructure.
+Version metadata must be updated before tagging a new release. The published `v0.3.3` tag already exists; do not recreate or move it. See [docs/ci-toolchain.md](docs/ci-toolchain.md) for build/release infrastructure.
 
 ## Documentation And Licenses
 

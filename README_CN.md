@@ -8,7 +8,7 @@
 
 手机投屏、电视直播、iPhone 屏幕镜像，共用一套支持硬件解码的播放器。NX-Cast 集成 DLNA、IPTV 和实验性 AirPlay，无需为不同播放方式切换软件。
 
-[下载 v0.3.2](https://github.com/Ode1l/NX-Cast/releases/tag/v0.3.2) | [最新正式版](https://github.com/Ode1l/NX-Cast/releases/latest) | [English](README.md)
+[下载 v0.3.3](https://github.com/Ode1l/NX-Cast/releases/tag/v0.3.3) | [最新正式版](https://github.com/Ode1l/NX-Cast/releases/latest) | [English](README.md)
 
 ## 演示视频
 
@@ -29,9 +29,11 @@
 - 在 SD 卡保存直播源、收藏、观看历史和缓存。
 - 主页显示投屏状态和最近一条错误，不展示调试控制台。
 
-### 0.3.2 更新
+### 0.3.3 更新
 
-iPhone 屏幕镜像已支持声音，包括画面开始后才加入音频的情况。本版修复镜像闪退和音视频时钟处理，改进媒体流切换，并使用修正后的 Switch FFmpeg 7.1-4。镜像时隐藏进度条，频道菜单提示仅在 IPTV 播放时显示。
+- 在电视直播的直播源管理中添加 RTSP / RTMP 地址。安卓手机可通过第三方应用开启 RTSP 屏幕共享服务，再在 Switch 输入地址，不是系统原生 Miracast。
+- 节目单提供地区信息时，可在全部分类里选择「地区：US」等分区。
+- 修复更改收藏时误删暂时不可用来源的收藏。[直播配置说明](docs/iptv.md)
 
 DLNA 和 IPTV 是正式支持的功能。**AirPlay 仍为实验性功能**：虽然已经过真实 iPhone/Switch 测试，但不同应用和媒体格式的表现可能不同，不代表完整 AirPlay 2 支持或 Apple 认证。
 
@@ -172,7 +174,7 @@ Windows 使用轻量 PowerShell/MSYS2 适配层，原生 Windows 实机验证仍
 
 工具链镜像按依赖内容缓存到 GHCR，依赖未变时直接复用。普通应用构建下载预编译 FFmpeg 包，不会每次从头编译 FFmpeg。
 
-新版本发布前需要先更新版本元数据。已发布的 `v0.3.2` tag 无需重新创建或移动。构建与发布基础设施见 [docs/ci-toolchain.md](docs/ci-toolchain.md)。
+新版本发布前需要先更新版本元数据。已发布的 `v0.3.3` tag 无需重新创建或移动。构建与发布基础设施见 [docs/ci-toolchain.md](docs/ci-toolchain.md)。
 
 ## 文档与许可证
 

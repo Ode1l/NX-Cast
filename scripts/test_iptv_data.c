@@ -316,6 +316,35 @@ int main(void)
     assert(iptv_get_source_filter() == 0);
     assert(iptv_get_channel_count() == 42);
     assert(iptv_get_source_count() == 81);
+    /* Changing another favorite must not prune the missing large playlist. */
+    iptv_set_selected_index(0);
+    assert(iptv_toggle_selected_favorite());
+    write_playlist(large, 1);
+    assert(iptv_reload());
+    assert(iptv_get_state(&state) && state.favorite_count == 2);
+    assert(remove(large) == 0);
+    FILE *regions = fopen(IPTV_ROOT_DIR "/regions.m3u", "wb");
+    assert(regions);
+    fputs("#EXTM3U\n#EXTINF:-1 tvg-id=\"News.us@East\" group-title=\"News\",A\n"
+          "rtsp://camera.test:8554/live\n"
+          "#EXTINF:-1 tvg-country=\"USA\" group-title=\"Sports\",B\nhttps://example.com/b.ts\n"
+          "#EXTINF:-1 tvg-country=\"CA\" group-title=\"News\",C\nhttps://example.com/c.ts\n", regions);
+    assert(fclose(regions) == 0);
+    assert(iptv_reload());
+    assert(iptv_get_filter(4, name, sizeof(name), &count) && count == 2);
+    assert(strcmp(name, "Region: US") == 0);
+    iptv_set_filter(4);
+    assert(iptv_get_channel_count() == 2);
+    assert(iptv_get_channel(0, &channel) && !strcmp(channel.url, "rtsp://camera.test:8554/live"));
+    iptv_source_name_from_url("rtsp://viewer:secret@phone.test:8554/?token=abc", name, sizeof(name));
+    assert(!strcmp(name, "phone.test:8554"));
+    int news = 3;
+    while (iptv_get_filter(news, name, sizeof(name), &count) && strcmp(name, "News"))
+        ++news;
+    assert(news < iptv_get_filter_count() && count == 2);
+    iptv_set_filter(news);
+    assert(iptv_get_channel_count() == 2);
+    assert(remove(IPTV_ROOT_DIR "/regions.m3u") == 0);
     iptv_deinit();
     assert(iptv_init());
     assert(iptv_get_channel_count() == 42);

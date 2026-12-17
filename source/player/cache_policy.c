@@ -47,6 +47,12 @@ PlayerCachePolicy player_cache_policy_for_uri(const char *uri)
         policy.backward_mib = 0;
         policy.readahead_secs = 0;
     }
+    else if (uri && strncasecmp(uri, "rtsp://", 7) == 0)
+    {
+        policy.kind = PLAYER_CACHE_POLICY_RTSP;
+        policy.configure_cache = true;
+        policy.cache_enabled = false;
+    }
     else if (is_local_airplay_hls_uri(uri))
     {
         policy.kind = PLAYER_CACHE_POLICY_AIRPLAY_REMOTE_HLS;
@@ -73,6 +79,8 @@ const char *player_cache_policy_name(PlayerCachePolicyKind kind)
     {
     case PLAYER_CACHE_POLICY_NETWORK:
         return "network-default";
+    case PLAYER_CACHE_POLICY_RTSP:
+        return "rtsp-live";
     case PLAYER_CACHE_POLICY_DIRECT_MP4:
         return "direct-mp4-fast";
     case PLAYER_CACHE_POLICY_AIRPLAY_REMOTE_HLS:

@@ -1,4 +1,5 @@
 #include "iptv/url.h"
+#include "util/media_url.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -17,6 +18,25 @@ int main(void)
 {
     char exact[5];
     char short_output[4] = "bad";
+
+    assert(media_url_is_rtmp("rtmp://origin.test/live/channel?token=AbC"));
+    assert(media_url_is_rtmp("RTMP://origin.test:1935/live/channel"));
+    assert(!media_url_is_rtmp(NULL));
+    assert(!media_url_is_rtmp("rtmp://"));
+    assert(!media_url_is_rtmp("rtmp:///live/channel"));
+    assert(!media_url_is_rtmp("rtmp://?token=x"));
+    assert(!media_url_is_rtmp("rtmp://origin.test/live/a\nb"));
+    assert(!media_url_is_rtmp("rtmp://origin.test/live/a b"));
+    assert(!media_url_is_playable("rtmps://origin.test/live/channel"));
+    assert(media_url_is_playable("rtmp://origin.test/live/channel"));
+    assert(!media_url_is_http("rtmp://origin.test/live/channel"));
+    assert(media_url_is_http("https://origin.test/list.m3u"));
+    assert(media_url_is_live_source("RTSP://phone.test:8554/screen"));
+    assert(!media_url_is_playable("rtsp:///missing-host"));
+    assert(!media_url_is_playable("rtsp://phone.test/a b"));
+    assert(media_url_is_playable("sdmc:/live.m3u8"));
+    expect_url("https://origin.test/list.m3u", "rtmp://origin.test/live/channel?token=AbC",
+               "rtmp://origin.test/live/channel?token=AbC");
 
     expect_url(NULL, "https://cdn.test/live.m3u8",
                "https://cdn.test/live.m3u8");

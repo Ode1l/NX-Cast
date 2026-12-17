@@ -37,6 +37,53 @@ Remote refresh and logo downloads run on one background worker. Rendering and co
 
 ## Token URLs And Authentication Limits
 
+### RTSP and region filters
+
+Choose Live TV > Sources > Add and enter the full `rtsp://` address shown by
+your camera or phone's RTSP server. The same format works in an M3U or in
+`sources.txt`, for example:
+
+```text
+Phone | rtsp://192.168.1.20:8554/screen
+```
+
+Use the actual address and path. For Android, start a screen-sharing app in
+RTSP server mode on the same LAN, grant capture permission and try H.264.
+NX-Cast pulls the stream; this is not Android system discovery or Miracast.
+Direct sources are not downloaded when refreshing a playlist. Reopen the
+channel to retry a stalled stream. URLs are stored in plaintext on SD.
+
+The category menu includes **Region: US**, etc. for channels with a two-letter
+`tvg-country` (also USA or United States), or when absent, a `tvg-id` like
+`Station.us@East`. Channels keep their original groups. Missing region data
+does not remove channels from All. Favorites follow the source and `tvg-id`
+or, without an ID, the exact URL. Changing that URL can change the identity.
+
+### RTMP Live Sources
+
+In the IPTV source manager, choose Add and enter an `rtmp://host/app/stream`
+address. It is saved as a single-channel source and restored on the next launch.
+Select its channel to play; adding a source does not automatically start playback.
+You can also place it in `sources.txt`:
+
+```text
+My live channel | rtmp://example.com/live/channel
+```
+
+Absolute RTMP channel URLs inside M3U lists are accepted too. Refreshing a direct
+RTMP source does not download the live stream as a playlist or test its availability;
+connection happens when playback starts. Favorites, recent history and removal use
+the existing IPTV source/channel handling. An optional HTTP(S) EPG URL can still be
+downloaded, but standalone RTMP sources have no M3U `tvg-id` metadata for matching.
+
+Transport remains in FFmpeg/libmpv. Shared URL classification is in
+`source/util/media_url.h`; IPTV owns only catalog and source management.
+This supports pull playback, not an OBS push server. `rtmps://` and custom RTMP
+connection options are not added. The local library contains the RTMP protocol
+and FLV demuxer; actual stream/codec compatibility still needs device testing.
+
+### HTTP Tokens
+
 HTTP/HTTPS URLs may contain query parameters such as tokens or signatures.
 NX-Cast preserves the supplied URL when downloading a remote playlist or
 opening an absolute channel URL, for example:

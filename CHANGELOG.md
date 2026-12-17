@@ -4,7 +4,16 @@ All notable user-facing changes to NX-Cast are documented here.
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-18
+
+### Added
+
+- Open RTSP and RTMP live sources directly in Live TV. RTSP uses a per-stream low-latency cache setting.
+- Filter channels by region using playlist country metadata or a country suffix on the channel ID.
+
 ### Fixed
+
+- Keep favorites for missing or disabled channels when editing other favorites. Hide credentials in automatically generated source names.
 
 - Preserve existing IPTV favorites, recent history and source configuration when saving fails, using backup-and-rollback replacement compatible with SD storage. Keep a recovery backup if rollback also fails.
 - Include the application version in the build configuration signature so version changes rebuild embedded UI and application version strings.

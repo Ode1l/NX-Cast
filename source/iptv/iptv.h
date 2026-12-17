@@ -35,6 +35,7 @@ typedef struct
     bool logo_cached;
     char name[IPTV_NAME_MAX];
     char group[IPTV_GROUP_MAX];
+    char region[3];
     char source[IPTV_SOURCE_MAX];
     char tvg_id[IPTV_TVG_ID_MAX];
     char logo_url[IPTV_LOGO_URL_MAX];

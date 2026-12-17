@@ -112,6 +112,11 @@ static void test_unknown_uri_and_invalid_output(void)
 
 int main(void)
 {
+    PlayerCachePolicy rtsp = player_cache_policy_for_uri("RTSP://phone.test:8554/screen");
+    char options[64];
+    assert(rtsp.kind == PLAYER_CACHE_POLICY_RTSP);
+    assert(player_cache_policy_format_options(&rtsp, false, options, sizeof(options)));
+    assert(!strcmp(options, "pause=no,cache=no"));
     test_live_hls_uses_player_defaults();
     test_direct_mp4_uses_small_startup_cache();
     test_airplay_remote_hls_policy();

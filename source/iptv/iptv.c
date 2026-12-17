@@ -22,6 +22,7 @@
 #include "player/renderer.h"
 #include "player/trace.h"
 #include "player/ui/home.h"
+#include "util/media_url.h"
 
 #define IPTV_BASE_DIR "sdmc:/switch/NX-Cast"
 #define IPTV_CACHE_DIR IPTV_ROOT_DIR "/cache"
@@ -145,6 +146,8 @@ static const char *iptv_text(const char *text)
     static const struct { const char *en; const char *zh; } messages[] = {
         {"All channels", "全部频道"}, {"Favorites", "收藏"}, {"Recent", "最近播放"},
         {"Local HLS", "本地 HLS"}, {"Remote HLS", "远程 HLS"},
+        {"RTMP Live", "RTMP 直播"},
+        {"RTSP Live", "RTSP 直播"},
         {"Direct IPTV URL", "直接播放 IPTV 地址"},
         {"Playing IPTV: Direct IPTV URL", "正在播放 IPTV：直接播放地址"},
         {"Disabled", "已停用"},
@@ -161,7 +164,7 @@ static const char *iptv_text(const char *text)
         {"IPTV loaded, but background refresh is unavailable.", "IPTV 已加载，但后台刷新不可用。"},
         {"Refreshing preinstalled IPTV sources...", "正在刷新预装 IPTV 来源…"},
         {"Wait for the current IPTV refresh to finish.", "请等待当前 IPTV 刷新完成。"},
-        {"Remote source must use HTTP or HTTPS.", "远程来源必须使用 HTTP 或 HTTPS。"},
+        {"Use HTTP, HTTPS, RTMP or RTSP.", "请使用 HTTP、HTTPS、RTMP 或 RTSP 地址。"},
         {"IPTV source URL is too long.", "IPTV 来源地址过长。"},
         {"IPTV source already exists; refreshing it.", "IPTV 来源已存在，正在刷新。"},
         {"IPTV source allocation failed or memory budget exceeded.", "IPTV 来源内存分配失败或超出内存预算。"},
@@ -191,8 +194,8 @@ static const char *iptv_text(const char *text)
         {"Enter a media URL or an M3U playlist URL", "输入媒体地址或 M3U 播放列表地址"},
         {"M3U lists open in Channels; media URLs play directly", "M3U 列表将在频道中打开；媒体地址将直接播放"},
         {"Open", "打开"}, {"Import", "导入"}, {"Connect", "连接"},
-        {"Add IPTV playlist", "添加 IPTV 播放列表"},
-        {"Paste the address of the M3U channel list", "粘贴 M3U 频道列表地址"},
+        {"Add IPTV source", "添加 IPTV 来源"},
+        {"Paste an M3U/HLS or RTMP/RTSP URL", "粘贴 M3U/HLS 或 RTMP/RTSP 地址"},
         {"Change programme guide", "更改节目单"}, {"Connect programme guide", "连接节目单"},
         {"Paste the guide.xml address supplied with this M3U playlist", "粘贴此 M3U 播放列表提供的 guide.xml 地址"},
         {"Search IPTV", "搜索 IPTV"},
@@ -323,7 +326,12 @@ static bool iptv_has_m3u_extension(const char *name)
 
 static bool iptv_url_is_remote(const char *url)
 {
-    return url && (strncasecmp(url, "http://", 7) == 0 || strncasecmp(url, "https://", 8) == 0);
+    return media_url_is_http(url);
+}
+
+static bool iptv_url_is_source(const char *url)
+{
+    return media_url_is_http(url) || media_url_is_live_source(url);
 }
 
 static bool iptv_url_has_query_token(const char *url, const char *token)
@@ -369,18 +377,7 @@ bool iptv_url_looks_like_playlist(const char *url)
 
 static bool iptv_url_is_playable(const char *url)
 {
-    if (!url || !url[0])
-        return false;
-    return strncasecmp(url, "http://", 7) == 0 ||
-           strncasecmp(url, "https://", 8) == 0 ||
-           strncasecmp(url, "rtsp://", 7) == 0 ||
-           strncasecmp(url, "rtmp://", 7) == 0 ||
-           strncasecmp(url, "udp://", 6) == 0 ||
-           strncasecmp(url, "rtp://", 6) == 0 ||
-           strncasecmp(url, "mms://", 6) == 0 ||
-           strncasecmp(url, "file://", 7) == 0 ||
-           strncasecmp(url, "sdmc:/", 6) == 0 ||
-           url[0] == '/';
+    return media_url_is_playable(url);
 }
 
 static bool iptv_contains_casefold(const char *haystack, const char *needle)
@@ -470,8 +467,12 @@ static void iptv_source_name_from_url(const char *url, char *out, size_t out_siz
     size_t length;
 
     start = start ? start + 3 : url;
-    end = start ? strchr(start, '/') : NULL;
-    length = start ? (end ? (size_t)(end - start) : strlen(start)) : 0;
+    end = start ? start + strcspn(start, "/?#") : NULL;
+    /* Camera URLs often include credentials before the host. */
+    for (const char *p = start; p && p < end; ++p)
+        if (*p == '@')
+            start = p + 1;
+    length = start ? (size_t)(end - start) : 0;
     if (length == 0)
     {
         iptv_copy(out, out_size, "Remote IPTV");
@@ -745,7 +746,7 @@ static bool iptv_remove_preinstalled_source(const char *target_url)
             {
                 url = entry;
             }
-            matches = iptv_url_is_remote(url) && strcasecmp(url, target_url) == 0;
+            matches = iptv_url_is_source(url) && strcasecmp(url, target_url) == 0;
         }
         if (matches)
         {
@@ -828,7 +829,7 @@ static int iptv_merge_preinstalled_sources(IptvCatalog *catalog, int count, bool
             url = entry;
         }
 
-        if (!iptv_url_is_remote(url))
+        if (!iptv_url_is_source(url))
         {
             log_warn("[iptv] ignored invalid preinstalled source line=%d\n", line_number);
             continue;
@@ -932,7 +933,7 @@ static int iptv_load_remote_sources(IptvCatalog *catalog)
         unsigned int id;
         IptvSource *source;
 
-        if (!id_text || !enabled_text || !name || !url || sscanf(id_text, "%x", &id) != 1 || !iptv_url_is_remote(url))
+        if (!id_text || !enabled_text || !name || !url || sscanf(id_text, "%x", &id) != 1 || !iptv_url_is_source(url))
             continue;
         catalog->sources = iptv_data_reserve(catalog->sources, &catalog->source_capacity,
             (size_t)count + 1, sizeof(*catalog->sources), IPTV_METADATA_BYTES, &catalog->failed);
@@ -968,6 +969,46 @@ static bool iptv_save_sources_locked(void)
     return iptv_save_remote_sources(g_sources, g_source_count);
 }
 
+/* Internal keys keep country filters distinct from playlist group names. */
+#define REGION_KEY '\x1f'
+
+static void iptv_region_code(char out[3], const char *country, const char *id)
+{
+    out[0] = '\0';
+    if (!country[0])
+    {
+        /* IPTV-org IDs can include a feed suffix: Station.us@East. */
+        size_t n = strcspn(id, "@");
+        if (n < 4 || id[n - 3] != '.')
+            return;
+        country = id + n - 2;
+    }
+    else if (!strcasecmp(country, "USA") || !strcasecmp(country, "United States"))
+        country = "US";
+    else if (strlen(country) != 2)
+        return;
+    if (isalpha((unsigned char)country[0]) && isalpha((unsigned char)country[1]))
+    {
+        out[0] = toupper((unsigned char)country[0]);
+        out[1] = toupper((unsigned char)country[1]);
+        out[2] = '\0';
+    }
+}
+
+static void iptv_group_label(char *out, size_t size, const char *key)
+{
+    if (key[0] == REGION_KEY)
+        snprintf(out, size, "%s%s", home_ui_text("Region: ", "地区："), key + 1);
+    else
+        iptv_copy(out, size, iptv_text(key));
+}
+
+static bool iptv_group_matches(const IptvChannel *channel, const char *key)
+{
+    return key[0] == REGION_KEY ? strcmp(channel->region, key + 1) == 0 :
+                                  strcasecmp(channel->group, key) == 0;
+}
+
 static void iptv_catalog_add_group(IptvCatalog *catalog, const char *group)
 {
     if (!group || !group[0])
@@ -979,14 +1020,27 @@ static void iptv_catalog_add_group(IptvCatalog *catalog, const char *group)
     }
     catalog->groups = iptv_data_reserve(catalog->groups, &catalog->group_capacity,
         (size_t)catalog->group_count + 1, sizeof(*catalog->groups), IPTV_METADATA_BYTES, &catalog->failed);
-    if (!catalog->failed)
-        iptv_copy(catalog->groups[catalog->group_count++], IPTV_GROUP_MAX, group);
+    if (catalog->failed)
+        return;
+    int pos = catalog->group_count;
+    if (group[0] == REGION_KEY)
+    {
+        pos = 0;
+        while (pos < catalog->group_count && catalog->groups[pos][0] == REGION_KEY &&
+               strcmp(catalog->groups[pos], group) < 0)
+            ++pos;
+        memmove(catalog->groups + pos + 1, catalog->groups + pos,
+                (catalog->group_count - pos) * sizeof(*catalog->groups));
+    }
+    iptv_copy(catalog->groups[pos], IPTV_GROUP_MAX, group);
+    ++catalog->group_count;
 }
 
 static bool iptv_catalog_add_channel(IptvCatalog *catalog,
                                      IptvSource *source,
                                      const char *name,
                                      const char *group,
+                                     const char *country,
                                      const char *tvg_id,
                                      const char *logo_url,
                                      const char *url,
@@ -1014,6 +1068,7 @@ static bool iptv_catalog_add_channel(IptvCatalog *catalog,
         iptv_copy(channel->name, sizeof(channel->name), fallback);
     }
     iptv_copy(channel->group, sizeof(channel->group), group);
+    iptv_region_code(channel->region, country, tvg_id);
     iptv_copy(channel->source, sizeof(channel->source), source->name);
     iptv_copy(channel->tvg_id, sizeof(channel->tvg_id), tvg_id);
     iptv_copy(channel->logo_url, sizeof(channel->logo_url), logo_url);
@@ -1029,6 +1084,11 @@ static bool iptv_catalog_add_channel(IptvCatalog *catalog,
             ++catalog->logo_cached_count;
     }
     iptv_catalog_add_group(catalog, channel->group);
+    if (!catalog->failed && channel->region[0])
+    {
+        char key[] = {REGION_KEY, channel->region[0], channel->region[1], 0};
+        iptv_catalog_add_group(catalog, key);
+    }
     if (catalog->failed)
         return false;
     ++source->channel_count;
@@ -1047,6 +1107,7 @@ static int iptv_parse_playlist(IptvCatalog *catalog,
     char buffer[IPTV_URL_MAX + 768];
     char pending_name[IPTV_NAME_MAX] = "";
     char pending_group[IPTV_GROUP_MAX] = "";
+    char pending_country[48] = "";
     char pending_tvg_id[IPTV_TVG_ID_MAX] = "";
     char pending_logo[IPTV_LOGO_URL_MAX] = "";
     int before = catalog->channel_count;
@@ -1079,6 +1140,7 @@ static int iptv_parse_playlist(IptvCatalog *catalog,
             if (!pending_name[0])
                 iptv_copy(pending_name, sizeof(pending_name), tvg_name);
             iptv_parse_attr(line, "group-title", pending_group, sizeof(pending_group));
+            iptv_parse_attr(line, "tvg-country", pending_country, sizeof(pending_country));
             iptv_parse_attr(line, "tvg-id", pending_tvg_id, sizeof(pending_tvg_id));
             iptv_parse_attr(line, "tvg-logo", pending_logo, sizeof(pending_logo));
             continue;
@@ -1091,7 +1153,7 @@ static int iptv_parse_playlist(IptvCatalog *catalog,
         if (!iptv_url_resolve(source->url, line, playable, sizeof(playable)))
         {
             log_warn("[iptv] skipped channel with oversized or invalid URL\n");
-            pending_name[0] = pending_group[0] = pending_tvg_id[0] =
+            pending_country[0] = pending_name[0] = pending_group[0] = pending_tvg_id[0] =
                 pending_logo[0] = '\0';
             continue;
         }
@@ -1101,6 +1163,7 @@ static int iptv_parse_playlist(IptvCatalog *catalog,
                                  source,
                                  pending_name,
                                  pending_group,
+                                 pending_country,
                                  pending_tvg_id,
                                  resolved_logo,
                                  playable,
@@ -1110,7 +1173,7 @@ static int iptv_parse_playlist(IptvCatalog *catalog,
                                  recent_count);
         if (catalog->failed)
             break;
-        pending_name[0] = pending_group[0] = pending_tvg_id[0] = pending_logo[0] = '\0';
+        pending_country[0] = pending_name[0] = pending_group[0] = pending_tvg_id[0] = pending_logo[0] = '\0';
     }
     if (ferror(file))
         catalog->failed = true;
@@ -1198,39 +1261,53 @@ static bool iptv_catalog_build(IptvCatalog *catalog)
             iptv_copy(source->status, sizeof(source->status), "Disabled");
             continue;
         }
-        path = source->local ? source->url : source->cache_path;
-        source->cache_ready = iptv_path_exists(path);
-        if (!source->cache_ready)
+        if (media_url_is_live_source(source->url))
         {
-            iptv_copy(source->status, sizeof(source->status), "Not cached - refresh this source");
-            continue;
+            /* Live input has no finite playlist to download or cache. */
+            source->cache_ready = true;
+            added = iptv_catalog_add_channel(catalog, source, source->name,
+                                             media_url_is_rtmp(source->url) ? "RTMP Live" : "RTSP Live",
+                                             "", "", "", source->url,
+                                             favorites, favorite_count,
+                                             recent, recent_count) ? 1 : 0;
         }
-        kind = iptv_classify_playlist_file(path);
-        if (kind == IPTV_PLAYLIST_HLS_STREAM)
+        else
         {
-            added = iptv_catalog_add_channel(catalog,
-                                             source,
-                                             source->name,
-                                             source->local ? "Local HLS" : "Remote HLS",
-                                             "",
-                                             "",
-                                             source->url,
-                                             favorites,
-                                             favorite_count,
-                                             recent,
-                                             recent_count) ? 1 : 0;
-            if (added)
-                ++catalog->hls_stream_count;
-        }
-        else if (kind == IPTV_PLAYLIST_CHANNEL_LIST)
-        {
-            added = iptv_parse_playlist(catalog,
-                                        source,
-                                        path,
-                                        favorites,
-                                        favorite_count,
-                                        recent,
-                                        recent_count);
+            path = source->local ? source->url : source->cache_path;
+            source->cache_ready = iptv_path_exists(path);
+            if (!source->cache_ready)
+            {
+                iptv_copy(source->status, sizeof(source->status), "Not cached - refresh this source");
+                continue;
+            }
+            kind = iptv_classify_playlist_file(path);
+            if (kind == IPTV_PLAYLIST_HLS_STREAM)
+            {
+                added = iptv_catalog_add_channel(catalog,
+                                                 source,
+                                                 source->name,
+                                                 source->local ? "Local HLS" : "Remote HLS",
+                                                 "",
+                                                 "",
+                                                 "",
+                                                 source->url,
+                                                 favorites,
+                                                 favorite_count,
+                                                 recent,
+                                                 recent_count) ? 1 : 0;
+                if (added)
+                    ++catalog->hls_stream_count;
+            }
+            else if (kind == IPTV_PLAYLIST_CHANNEL_LIST)
+            {
+                added = iptv_parse_playlist(catalog,
+                                            source,
+                                            path,
+                                            favorites,
+                                            favorite_count,
+                                            recent,
+                                            recent_count);
+            }
         }
         if (added > 0)
             snprintf(source->status, sizeof(source->status), "%d channel%s", added, added == 1 ? "" : "s");
@@ -1279,7 +1356,7 @@ static bool iptv_channel_matches_filter_locked(const IptvChannel *channel, int f
     if (filter >= 3)
     {
         int group_index = filter - 3;
-        if (group_index >= g_group_count || strcasecmp(channel->group, g_groups[group_index]) != 0)
+        if (group_index >= g_group_count || !iptv_group_matches(channel, g_groups[group_index]))
             return false;
     }
     return iptv_contains_casefold(channel->name, g_search) ||
@@ -1303,10 +1380,11 @@ static void iptv_rebuild_visible_locked(uint32_t preferred_id)
         ++g_filter_counts[0];
         g_filter_counts[1] += channel->favorite;
         for (int j = 0; j < g_group_count; ++j)
-            if (strcasecmp(channel->group, g_groups[j]) == 0)
+            if (iptv_group_matches(channel, g_groups[j]))
             {
                 ++g_filter_counts[j + 3];
-                break;
+                if (g_groups[j][0] != REGION_KEY)
+                    break;
             }
     }
     /* Recent rows are unique IDs and ordered by history, unlike all/group rows. */
@@ -1543,7 +1621,8 @@ static bool iptv_refresh_source_files(const IptvSource *source, char *message, s
 
     if (!source)
         return false;
-    if (!source->local)
+    bool direct_stream = media_url_is_live_source(source->url);
+    if (!source->local && !direct_stream)
         playlist_ok = iptv_fetch_to_file(source->url,
                                          source->cache_path,
                                          IPTV_REMOTE_PLAYLIST_LIMIT,
@@ -1551,7 +1630,7 @@ static bool iptv_refresh_source_files(const IptvSource *source, char *message, s
                                          error,
                                          sizeof(error));
     epg_url = source->epg_url;
-    if (playlist_ok && !epg_url[0] && iptv_find_playlist_guide_url(source, automatic_epg_url, sizeof(automatic_epg_url)))
+    if (playlist_ok && !direct_stream && !epg_url[0] && iptv_find_playlist_guide_url(source, automatic_epg_url, sizeof(automatic_epg_url)))
         epg_url = automatic_epg_url;
     if (playlist_ok && epg_url[0])
     {
@@ -2008,8 +2087,7 @@ bool iptv_get_state(IptvState *out)
     else if (g_filter_index - 3 < g_group_count)
     {
         const char *group = g_groups[g_filter_index - 3];
-        iptv_copy(out->active_filter, sizeof(out->active_filter),
-                  strcmp(group, "Local HLS") == 0 || strcmp(group, "Remote HLS") == 0 ? iptv_text(group) : group);
+        iptv_group_label(out->active_filter, sizeof(out->active_filter), group);
     }
     iptv_copy(out->search, sizeof(out->search), g_search);
     iptv_status_copy(out->status, sizeof(out->status), g_status);
@@ -2203,9 +2281,9 @@ bool iptv_add_source_url(const char *url)
         iptv_set_status("Wait for the current IPTV refresh to finish.");
         return false;
     }
-    if (!iptv_url_is_remote(url))
+    if (!iptv_url_is_source(url))
     {
-        iptv_set_status("Remote source must use HTTP or HTTPS.");
+        iptv_set_status("Use HTTP, HTTPS, RTMP or RTSP.");
         return false;
     }
     if (strlen(url) >= IPTV_URL_MAX)
@@ -2277,8 +2355,8 @@ bool iptv_prompt_add_source(void)
 {
     char url[IPTV_URL_MAX];
 
-    if (!iptv_prompt_text("Add IPTV playlist",
-                          "Paste the address of the M3U channel list",
+    if (!iptv_prompt_text("Add IPTV source",
+                          "Paste an M3U/HLS or RTMP/RTSP URL",
                           "https://example.com/channels.m3u",
                           "Import",
                           "",
@@ -2528,9 +2606,10 @@ bool iptv_get_filter(int index, char *name, size_t size, int *count)
         const char *label = index == 0 ? home_ui_text("All channels", "全部频道") :
                             index == 1 ? home_ui_text("Favorites", "收藏") :
                             index == 2 ? home_ui_text("Recent", "最近播放") : g_groups[index - 3];
-        if (index >= 3 && (strcmp(label, "Local HLS") == 0 || strcmp(label, "Remote HLS") == 0))
-            label = iptv_text(label);
-        iptv_copy(name, size, label);
+        if (index >= 3)
+            iptv_group_label(name, size, label);
+        else
+            iptv_copy(name, size, label);
         if (count && g_filter_counts)
             *count = g_filter_counts[index];
     }
@@ -2625,28 +2704,40 @@ bool iptv_toggle_selected_favorite(void)
         mutexUnlock(&g_mutex);
         return false;
     }
-    favorites = malloc((size_t)g_channel_count * sizeof(*favorites));
-    if (!favorites)
+    /* A catalog may omit disabled, offline or temporarily missing channels. */
+    if (!iptv_load_favorites(&favorites, &count))
     {
+        free(favorites);
         mutexUnlock(&g_mutex);
-        iptv_set_status("Unable to save favorites: not enough memory.");
+        iptv_set_status("Failed to save favorites.");
         return false;
     }
     selected_id = g_channels[g_visible[g_selected_index]].id;
     bool make_favorite = !g_channels[g_visible[g_selected_index]].favorite;
-    for (int i = 0; i < g_channel_count; ++i)
+    int kept = 0;
+    for (int i = 0; i < count; ++i)
+        if (favorites[i] != selected_id)
+            favorites[kept++] = favorites[i];
+    if (make_favorite)
     {
-        if (g_channels[i].id == selected_id)
-            g_channels[i].favorite = make_favorite;
-        if (g_channels[i].favorite)
-            favorites[count++] = g_channels[i].id;
+        size_t bytes = ((size_t)kept + 1) * sizeof(*favorites);
+        uint32_t *expanded = bytes <= IPTV_METADATA_BYTES ? realloc(favorites, bytes) : NULL;
+        if (!expanded)
+        {
+            free(favorites);
+            mutexUnlock(&g_mutex);
+            iptv_set_status("Unable to save favorites: not enough memory.");
+            return false;
+        }
+        favorites = expanded;
+        favorites[kept++] = selected_id;
     }
-    bool saved = iptv_write_id_file(IPTV_FAVORITES_FILE, favorites, count);
+    bool saved = iptv_write_id_file(IPTV_FAVORITES_FILE, favorites, kept);
     free(favorites);
-    if (!saved)
+    if (saved)
         for (int i = 0; i < g_channel_count; ++i)
             if (g_channels[i].id == selected_id)
-                g_channels[i].favorite = !make_favorite;
+                g_channels[i].favorite = make_favorite;
     iptv_rebuild_visible_locked(selected_id);
     iptv_copy(g_status, sizeof(g_status), !saved ? "Failed to save favorites." :
               (make_favorite ? "Added to favorites." : "Removed from favorites."));

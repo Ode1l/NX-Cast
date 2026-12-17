@@ -66,7 +66,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET		:=	NX-Cast
 APP_TITLE	:=	NX-Cast
 APP_AUTHOR	:=	Ode1l
-APP_VERSION	:=	0.3.2
+APP_VERSION	:=	0.3.3
 ICON		:=	assets/icon/switch-screencast-logo.jpg
 BUILD		:=	build
 SOURCES		:=	source \
